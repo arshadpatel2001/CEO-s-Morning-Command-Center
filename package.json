@@ -1,0 +1,25 @@
+{
+  "name": "ai-chief-of-staff",
+  "version": "1.0.0",
+  "description": "A demoable AI Chief of Staff dashboard for CEO communication triage.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "pregenerate": "node src/pregenerate.js",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "nodemailer": "^8.0.11",
+    "zod": "^3.22.4"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.60.0"
+  }
+}

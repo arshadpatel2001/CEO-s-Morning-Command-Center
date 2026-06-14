@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Environment variables (secrets)
+.env
+
+# Input data (may contain personal email content)
+input/messages.json
+
+# Generated caches
+analysis_cache.json
+input/analysis_cache.json
+
+# Generated audio files (runtime-produced)
+public/audio/
+
+# Playwright test artifacts
+test-results/
+playwright-report/
+
+# Claude Code local settings
+.claude/
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Logs
+*.log
+npm-debug.log*
+
+# Assessment brief (proprietary)
+Developer Assessment AoS Brief.pdf
