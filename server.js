@@ -306,7 +306,7 @@ async function handleApi(req, res) {
 
   if (req.url === "/api/generate-delegation-email" && req.method === "POST") {
     const raw = await readRequestBody(req);
-    const { message, ownerName, ownerEmail, ceoName, company, responseTone } = JSON.parse(raw);
+    const { message, ownerName, ownerEmail, ownerBackground, ceoName, company, responseTone } = JSON.parse(raw);
     const provider = process.env.LLM_PROVIDER || "mock";
 
     const systemPromptText = buildDelegationEmailSystemPrompt({
@@ -314,7 +314,8 @@ async function handleApi(req, res) {
       company,
       responseTone,
       urgency: message.urgency,
-      ownerName
+      ownerName,
+      ownerBackground
     });
     const userContent = buildDelegationEmailUserPrompt({ message, ownerName });
 

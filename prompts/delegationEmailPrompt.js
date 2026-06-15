@@ -4,15 +4,19 @@ const TONE_BY_RESPONSE_STYLE = {
   diplomatic: "diplomatic and considerate"
 };
 
-function buildDelegationEmailSystemPrompt({ ceoName, company, responseTone, urgency, ownerName } = {}) {
+function buildDelegationEmailSystemPrompt({ ceoName, company, responseTone, urgency, ownerName, ownerBackground } = {}) {
   const tone = TONE_BY_RESPONSE_STYLE[responseTone] || "professional";
   const sender = ceoName || "the CEO";
   const recipient = ownerName || "the team member";
   const urgencyLine = urgency === "critical" ? "This is marked CRITICAL — treat as highest priority." :
                       urgency === "high" ? "This is high priority." : "";
+  const recipientContext = ownerBackground
+    ? `Context about ${recipient}: ${ownerBackground} Use this to calibrate what level of detail to include and what ${recipient} already knows, so the email is appropriately scoped — don't over-explain things within their domain.`
+    : "";
 
   return [
     `You are drafting a delegation email written by ${sender}${company ? " at " + company : ""} to ${recipient}.`,
+    recipientContext,
     `Write in a ${tone} tone. Sound like a real person, not a system. No bullet lists, no labelled sections, no templates.`,
     `CRITICAL VOICE RULES — violating any of these is a hard failure:`,
     `1. Write entirely in the FIRST PERSON (I / me / my / we). Never refer to the sender (${sender}) in the third person (e.g. "This is crucial for ${sender}..." is WRONG; "This is crucial for me..." is correct).`,

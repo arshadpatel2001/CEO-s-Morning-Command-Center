@@ -58,6 +58,7 @@ const AnalyzedMessageSchema = z.object({
   relatedMessageIds: z.array(z.string()),
   evidence: z.array(EvidenceBackedClaimSchema),
   suggestedOptions: z.array(SuggestedOptionSchema).optional(),
+  // Input-passthrough fields — not required in LLM output, merged back from source after parse
   channel: z.string().optional().nullable(),
   channelName: z.string().optional().nullable(),
   from: z.string().optional().nullable(),
@@ -130,7 +131,7 @@ const BriefingSynthesisSchema = z.object({
 
 // Configure batch size and concurrency from environment variables
 const BATCH_SIZE = Number(process.env.LLM_BATCH_SIZE || 20);
-const CONCURRENCY = Number(process.env.LLM_CONCURRENCY || 5);
+const CONCURRENCY = Number(process.env.LLM_CONCURRENCY || 2);
 
 /**
  * Retries an async function with exponential backoff and jitter.
@@ -158,9 +159,13 @@ async function retryWithBackoff(fn, options = {}) {
         throw error;
       }
 
-      let delay = initialDelayMs * Math.pow(backoffFactor, attempt - 1);
-      if (jitter) {
-        delay += Math.random() * 150; // Add up to 150ms of jitter
+      // For rate-limit errors, honour the suggested retry-after time from the message
+      const retryAfterMatch = error.message && error.message.match(/try again in (\d+(?:\.\d+)?)s/i);
+      let delay = retryAfterMatch
+        ? Math.ceil(parseFloat(retryAfterMatch[1]) * 1000) + 500
+        : initialDelayMs * Math.pow(backoffFactor, attempt - 1);
+      if (jitter && !retryAfterMatch) {
+        delay += Math.random() * 150;
       }
 
       console.warn(`[API Attempt ${attempt} failed]: ${error.message}. Retrying in ${Math.round(delay)}ms...`);
@@ -177,6 +182,45 @@ function createLLMClient(providerName) {
   if (provider === "ollama") return { analyzeMessages: analyzeWithOllamaOuter };
 
   return { analyzeMessages };
+}
+
+function coerceEvidenceItem(e) {
+  if (typeof e === "string") return { claim: e, type: "fact", sourceMessageIds: [], evidence: [e] };
+  if (e && typeof e === "object") {
+    if (Array.isArray(e.sourceMessageIds)) e.sourceMessageIds = e.sourceMessageIds.map(String);
+    if (Array.isArray(e.evidence)) e.evidence = e.evidence.map(String);
+  }
+  return e;
+}
+
+function normalizeBatchOutput(parsed) {
+  if (!parsed || typeof parsed !== "object") return parsed;
+  if (Array.isArray(parsed.messages)) {
+    parsed.messages = parsed.messages.map(msg => {
+      if (msg.id !== undefined) msg.id = String(msg.id);
+      if (Array.isArray(msg.evidence)) msg.evidence = msg.evidence.map(coerceEvidenceItem);
+      if (Array.isArray(msg.relatedMessageIds)) msg.relatedMessageIds = msg.relatedMessageIds.map(String);
+      if (Array.isArray(msg.supersededMessageIds)) msg.supersededMessageIds = msg.supersededMessageIds.map(String);
+      if (Array.isArray(msg.flags)) {
+        msg.flags = msg.flags.map(f => ({
+          ...f,
+          id: f.id !== undefined ? String(f.id) : f.id,
+          sourceMessageIds: Array.isArray(f.sourceMessageIds) ? f.sourceMessageIds.map(String) : f.sourceMessageIds
+        }));
+      }
+      return msg;
+    });
+  }
+  if (Array.isArray(parsed.threads)) {
+    parsed.threads = parsed.threads.map(t => ({
+      ...t,
+      id: t.id !== undefined ? String(t.id) : t.id,
+      messageIds: Array.isArray(t.messageIds) ? t.messageIds.map(String) : t.messageIds,
+      supersededMessageIds: Array.isArray(t.supersededMessageIds) ? t.supersededMessageIds.map(String) : t.supersededMessageIds,
+      sourceMessageIds: Array.isArray(t.sourceMessageIds) ? t.sourceMessageIds.map(String) : t.sourceMessageIds
+    }));
+  }
+  return parsed;
 }
 
 async function parseAndValidateBatch(text, batchMessages, provider, clientFn, retryCount = 0) {
@@ -197,6 +241,8 @@ async function parseAndValidateBatch(text, batchMessages, provider, clientFn, re
     throw jsonErr;
   }
 
+  parsed = normalizeBatchOutput(parsed);
+
   try {
     const validated = BatchAnalysisResultSchema.parse(parsed);
 
@@ -208,6 +254,25 @@ async function parseAndValidateBatch(text, batchMessages, provider, clientFn, re
         throw new Error(`Message ID ${id} is missing from LLM analysis output.`);
       }
     }
+
+    // Re-merge input-passthrough fields from source messages (not echoed by LLM to save tokens)
+    const sourceById = Object.fromEntries(batchMessages.map((m) => [String(m.id), m]));
+    validated.messages = validated.messages.map((msg) => {
+      const src = sourceById[String(msg.id)];
+      if (!src) return msg;
+      return {
+        ...msg,
+        channel: src.channel ?? msg.channel ?? null,
+        channelName: src.channelName ?? msg.channelName ?? null,
+        from: src.from ?? msg.from ?? null,
+        to: src.to ?? msg.to ?? null,
+        subject: src.subject ?? msg.subject ?? null,
+        body: src.body ?? msg.body ?? null,
+        timestamp: src.timestamp ?? msg.timestamp ?? null,
+        text: src.text ?? msg.text ?? null
+      };
+    });
+
     return validated;
   } catch (structuralErr) {
     console.error(`[Structural validation failed for Batch Analysis - ${provider}]:`, structuralErr.message);
@@ -437,6 +502,13 @@ async function callOpenAI(systemContent, userContent, jsonSchema) {
 
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
+  // Use json_object mode when no schema is provided (batch analysis) to avoid
+  // the schema-overhead token cost of strict structured output mode.
+  // Use json_schema strict mode only for synthesis where the schema is simpler.
+  const responseFormat = jsonSchema
+    ? { type: "json_schema", json_schema: { name: "chief_of_staff_analysis", strict: true, schema: jsonSchema } }
+    : { type: "json_object" };
+
   return retryWithBackoff(async () => {
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -450,14 +522,8 @@ async function callOpenAI(systemContent, userContent, jsonSchema) {
           { role: "system", content: systemContent },
           { role: "user", content: userContent }
         ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "chief_of_staff_analysis",
-            strict: true,
-            schema: jsonSchema
-          }
-        },
+        response_format: responseFormat,
+        max_tokens: 16000,
         temperature: 0.1
       })
     });
@@ -513,7 +579,7 @@ function batchAnalysisJsonSchema() {
   const analyzedMessage = {
     type: "object",
     additionalProperties: false,
-    required: ["id", "category", "summary", "reason", "draftedResponse", "suggestedOwner", "urgency", "flags", "relatedMessageIds", "evidence", "suggestedOptions", "channel", "channelName", "from", "to", "subject", "body", "timestamp", "text"],
+    required: ["id", "category", "summary", "reason", "draftedResponse", "suggestedOwner", "urgency", "flags", "relatedMessageIds", "evidence", "suggestedOptions"],
     properties: {
       id: { type: "string" },
       category: { enum: ["ignore", "delegate", "decide"] },
@@ -525,15 +591,7 @@ function batchAnalysisJsonSchema() {
       flags: { type: "array", items: flag },
       relatedMessageIds: { type: "array", items: { type: "string" } },
       evidence: { type: "array", items: evidenceBackedClaim },
-      suggestedOptions: { type: "array", items: suggestedOption },
-      channel: stringOrNull,
-      channelName: stringOrNull,
-      from: stringOrNull,
-      to: stringOrNull,
-      subject: stringOrNull,
-      body: stringOrNull,
-      timestamp: stringOrNull,
-      text: stringOrNull
+      suggestedOptions: { type: "array", items: suggestedOption }
     }
   };
   const threadSummary = {
@@ -655,7 +713,7 @@ async function analyzeWithOpenAIOuter(messages) {
     async (batch, errorFeedback, allMessages) => {
       const systemContent = buildMessageAnalysisSystemPrompt(errorFeedback);
       const userContent = buildMessageAnalysisUserPrompt(batch, allMessages);
-      return await callOpenAI(systemContent, userContent, batchAnalysisJsonSchema());
+      return await callOpenAI(systemContent, userContent, null);
     },
     async (input, errorFeedback) => {
       const systemContent = buildBriefingSynthesisSystemPrompt(errorFeedback);
@@ -681,7 +739,7 @@ async function callAnthropic(systemContent, userContent) {
       },
       body: JSON.stringify({
         model: model,
-        max_tokens: 4000,
+        max_tokens: 8192,
         temperature: 0.1,
         system: systemContent,
         messages: [

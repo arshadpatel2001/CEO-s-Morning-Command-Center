@@ -5,14 +5,14 @@ const CATEGORY = {
 };
 
 const DEFAULT_OWNERS = [
-  { id: "coo",      name: "COO",              email: "" },
-  { id: "cto",      name: "CTO / Engineering", email: "" },
-  { id: "people",   name: "Head of People",    email: "" },
-  { id: "sales",    name: "Sales",             email: "" },
-  { id: "ea",       name: "EA / Assistant",     email: "" },
-  { id: "finance",  name: "Finance",           email: "" },
-  { id: "legal",    name: "Legal",             email: "" },
-  { id: "security", name: "Security / IT",     email: "" }
+  { id: "coo",      name: "COO",              email: "", background: "Handles day-to-day operations, vendor and partner negotiations, cross-functional coordination, and operational decisions that don't require CEO sign-off." },
+  { id: "cto",      name: "CTO / Engineering", email: "", background: "Owns all technical decisions, engineering roadmap, infrastructure, security posture, and system reliability. Escalates architecture trade-offs that have significant cost or strategic impact." },
+  { id: "people",   name: "Head of People",    email: "", background: "Manages recruiting, onboarding, employee relations, benefits, performance reviews, and HR compliance. Point of contact for people-related issues and reference requests." },
+  { id: "sales",    name: "Sales",             email: "", background: "Owns pipeline, deal progression, customer negotiations, and revenue targets. Handles inbound sales inquiries and manages relationships with existing accounts." },
+  { id: "ea",       name: "EA / Assistant",     email: "", background: "Manages the CEO's calendar, travel, meeting logistics, correspondence, and administrative tasks. Handles scheduling conflicts and routine coordination that doesn't require domain expertise." },
+  { id: "finance",  name: "Finance",           email: "", background: "Responsible for budgeting, forecasting, financial reporting, invoicing, and expense approvals. Reviews contracts with financial implications and manages relationships with auditors and banks." },
+  { id: "legal",    name: "Legal",             email: "", background: "Reviews contracts, NDAs, compliance obligations, and regulatory requirements. Advises on IP, employment law, and any communications that may create legal liability." },
+  { id: "security", name: "Security / IT",     email: "", background: "Manages endpoint security, access control, phishing investigations, data protection, and IT infrastructure. First responder for suspected security incidents or suspicious communications." }
 ];
 
 const URGENCY_RANK = { critical: 4, high: 3, medium: 2, low: 1 };

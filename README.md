@@ -141,7 +141,7 @@ All variables are optional. The server runs without a `.env` file in mock mode.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `LLM_BATCH_SIZE` | `20` | Messages per LLM batch. The demo dataset is ~20 messages, so the default keeps everything in one batch and avoids cross-batch context loss. Reduce if you hit token limits. |
-| `LLM_CONCURRENCY` | `5` | Concurrent batch calls. The demo typically runs a single batch so this only matters for larger feeds. Safe on Tier 1 OpenAI keys for the default batch size. |
+| `LLM_CONCURRENCY` | `2` | Concurrent batch calls. Keep at 2 on standard OpenAI Tier 1 keys (200k TPM). Each batch uses ~50–70k tokens; more than 2–3 concurrent batches will saturate the TPM limit on larger feeds and cause retries. Increase only on higher-tier keys. |
 
 ### SMTP (delegation email sending)
 

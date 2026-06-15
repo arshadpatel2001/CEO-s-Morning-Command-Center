@@ -58,8 +58,41 @@ async function loadAnalysis(options = {}) {
   }
 }
 
+function sanitiseCeoVoice(text, names) {
+  let result = text;
+  for (const name of names) {
+    const n = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    result = result
+      .replace(new RegExp(`\\bThe\\s+${n}\\s+(must|need|needs|should|has to|will)\\b`, "gi"), "I")
+      .replace(new RegExp(`\\b${n}\\s+(must|need|needs|should|has to|will)\\b`, "gi"), "I")
+      .replace(new RegExp(`\\bThe\\s+${n}'s\\b`, "gi"), "My")
+      .replace(new RegExp(`\\b${n}'s\\b`, "gi"), "my");
+  }
+  return result;
+}
+
+function clearStaleMessageState(currentSignature) {
+  const stored = localStorage.getItem("ceo_analysis_signature");
+  if (stored === currentSignature) return;
+  [
+    "ceo_delegation_email_drafts",
+    "ceo_delegation_email_sent",
+    "ceo_delegation_email_draft_opened",
+    "ceo_message_categories",
+    "ceo_drafted_responses",
+    "ceo_decision_order",
+    "ceo_pinned_flags"
+  ].forEach(key => localStorage.removeItem(key));
+  // Reset in-memory flag set — state.pinnedFlags is seeded from localStorage at init
+  // so it still holds stale IDs after the key is removed
+  if (state.pinnedFlags) state.pinnedFlags.clear();
+  localStorage.setItem("ceo_analysis_signature", currentSignature);
+}
+
 function applyAnalysisState() {
   if (!state.analysis) return;
+
+  clearStaleMessageState(state.analysis.generatedAt || "unknown");
 
   // Cache original AI-generated drafts BEFORE any user overrides are applied
   state.analysis.messages.forEach((message) => {
@@ -78,6 +111,21 @@ function applyAnalysisState() {
       });
     }
   });
+
+  // Strip any third-person CEO name references from draftedResponse bodies.
+  // The LLM may pick up the CEO's real name from message content and use it
+  // possessively ("Arshad Patel's application") even though the prompt instructs
+  // first-person voice. This is the safety-net pass.
+  const ceoFullName = (state.profile?.name || "").trim();
+  if (ceoFullName) {
+    const ceoFirstName = ceoFullName.split(/\s+/)[0];
+    const namesToFix = [...new Set([ceoFullName, ceoFirstName].filter(n => n.length > 2))];
+    state.analysis.messages.forEach((message) => {
+      if (message.draftedResponse) {
+        message.draftedResponse = sanitiseCeoVoice(message.draftedResponse, namesToFix);
+      }
+    });
+  }
 
   const briefing = state.analysis.briefing;
   if (briefing) {
@@ -1106,7 +1154,7 @@ function isDelegationEmailSent(messageId) {
   return null;
 }
 
-async function generateEmailDraft(messageId, ownerName, ownerEmail) {
+async function generateEmailDraft(messageId, ownerName, ownerEmail, ownerBackground = "") {
   const message = getMessage(messageId);
   if (!message) return;
 
@@ -1134,6 +1182,7 @@ async function generateEmailDraft(messageId, ownerName, ownerEmail) {
         },
         ownerName,
         ownerEmail,
+        ownerBackground,
         ceoName: state.profile.name || "CEO",
         company: state.profile.company || "",
         responseTone: state.profile.responseTone || "direct"
@@ -1157,10 +1206,9 @@ async function generateEmailDraft(messageId, ownerName, ownerEmail) {
 
 function renderCompactCard(message, ownerEmail) {
   const isDelegateCard = message.category === "delegate";
-  const resolvedOwnerEmail = ownerEmail || (() => {
-    const owner = getOwnerByName(message.suggestedOwner || "EA / Assistant");
-    return owner ? (owner.email || "") : "";
-  })();
+  const resolvedOwner = getOwnerByName(message.suggestedOwner || "EA / Assistant");
+  const resolvedOwnerEmail = ownerEmail || (resolvedOwner ? (resolvedOwner.email || "") : "");
+  const ownerBackground = resolvedOwner ? (resolvedOwner.background || "") : "";
 
   const handoffText = message.draftedResponse ? `"${escapeHtml(message.draftedResponse)}"` : `<em>No handoff draft needed</em>`;
   const handoffHtml = isDelegateCard ? `
@@ -1191,7 +1239,8 @@ function renderCompactCard(message, ownerEmail) {
             <button class="button compact ghost" data-copy-email="${message.id}">Copy</button>
             <button class="button compact ghost" data-generate-email="${message.id}"
               data-owner-name="${escapeHtml(ownerName)}"
-              data-owner-email="${escapeHtml(resolvedOwnerEmail)}">↺ Regenerate</button>
+              data-owner-email="${escapeHtml(resolvedOwnerEmail)}"
+              data-owner-background="${escapeHtml(ownerBackground)}">↺ Regenerate</button>
             <button class="button compact primary send-email-btn"
               data-send-email="${message.id}"
               data-owner-name="${escapeHtml(ownerName)}"
@@ -1206,7 +1255,8 @@ function renderCompactCard(message, ownerEmail) {
             <p class="delegation-email-hint">Let AI write a natural, contextual delegation email to ${escapeHtml(ownerName)}.</p>
             <button class="button primary" data-generate-email="${message.id}"
               data-owner-name="${escapeHtml(ownerName)}"
-              data-owner-email="${escapeHtml(resolvedOwnerEmail)}">✦ Generate with AI</button>
+              data-owner-email="${escapeHtml(resolvedOwnerEmail)}"
+              data-owner-background="${escapeHtml(ownerBackground)}">✦ Generate with AI</button>
           </div>
         `}
       ` : `
@@ -1448,25 +1498,23 @@ function renderManageLanesModal() {
   const list = state.tempOwners || [];
   return `
     <div class="profile-backdrop" data-action="close-manage-lanes">
-      <section class="profile-modal" style="width: min(600px, calc(100vw - 32px));" role="dialog" aria-modal="true" aria-label="Manage Delegation Lanes">
+      <section class="profile-modal" style="width: min(680px, calc(100vw - 32px));" role="dialog" aria-modal="true" aria-label="Manage Delegation Lanes">
         <header class="profile-modal-header">
           <h2>Manage Delegation Lanes</h2>
           <button class="button ghost icon-only" data-action="close-manage-lanes" aria-label="Close modal">&times;</button>
         </header>
         <div class="lanes-editor-container">
-          <p class="form-help-text">Add a name and email for each delegation lane. The AI will use the email to draft and send delegation emails on your behalf.</p>
+          <p class="form-help-text">Configure each delegation lane. The <strong>background</strong> field tells the AI what this person handles — it's used when writing delegation emails to make them contextually accurate.</p>
           <form id="lanes-form" class="profile-form">
             <div class="lanes-list-inputs">
-              <div class="lane-input-header">
-                <span>Name / Role</span>
-                <span>Email Address</span>
-                <span></span>
-              </div>
               ${list.map((owner) => `
-                <div class="lane-input-row" data-id="${owner.id}">
-                  <input type="text" name="owner-${owner.id}" value="${escapeHtml(owner.name)}" required placeholder="e.g. Head of Sales" />
-                  <input type="email" name="owner-email-${owner.id}" value="${escapeHtml(owner.email || "")}" placeholder="e.g. sales@company.com" />
-                  <button type="button" class="button ghost icon-only delete-lane-btn" data-delete-id="${owner.id}" title="Delete Lane">&times;</button>
+                <div class="lane-input-block" data-id="${owner.id}">
+                  <div class="lane-input-row">
+                    <input type="text" name="owner-${owner.id}" value="${escapeHtml(owner.name)}" required placeholder="e.g. Head of Sales" />
+                    <input type="email" name="owner-email-${owner.id}" value="${escapeHtml(owner.email || "")}" placeholder="e.g. sales@company.com" />
+                    <button type="button" class="button ghost icon-only delete-lane-btn" data-delete-id="${owner.id}" title="Delete Lane">&times;</button>
+                  </div>
+                  <textarea name="owner-bg-${owner.id}" class="lane-background-input" rows="2" placeholder="What does this person handle? The AI uses this when writing delegation emails.">${escapeHtml(owner.background || "")}</textarea>
                 </div>
               `).join("")}
             </div>
@@ -1487,8 +1535,10 @@ function syncTempOwners() {
   state.tempOwners.forEach((owner) => {
     const nameInput = app.querySelector(`input[name="owner-${owner.id}"]`);
     const emailInput = app.querySelector(`input[name="owner-email-${owner.id}"]`);
+    const bgInput = app.querySelector(`textarea[name="owner-bg-${owner.id}"]`);
     if (nameInput) owner.name = nameInput.value.trim();
     if (emailInput) owner.email = emailInput.value.trim();
+    if (bgInput) owner.background = bgInput.value.trim();
   });
 }
 
@@ -1876,7 +1926,7 @@ function bindEvents() {
   app.querySelectorAll("[data-generate-email]").forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
-      generateEmailDraft(btn.dataset.generateEmail, btn.dataset.ownerName, btn.dataset.ownerEmail);
+      generateEmailDraft(btn.dataset.generateEmail, btn.dataset.ownerName, btn.dataset.ownerEmail, btn.dataset.ownerBackground || "");
     });
   });
 
