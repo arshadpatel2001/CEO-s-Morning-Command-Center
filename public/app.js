@@ -1,4 +1,37 @@
+/* ── Theme engine ────────────────────────────────────────────────────────── */
+const ACCENT_PRESETS = {
+  iris:    { light: ["#6d4aff","#9a86ff","#4d7cff","#ede9ff","#5733e0","rgba(109,74,255,0.20)"],
+             dark:  ["#8b6dff","#b6a4ff","#5b8cff","rgba(139,109,255,0.16)","#b6a4ff","rgba(139,109,255,0.50)"] },
+  blue:    { light: ["#3361ff","#7d9bff","#22a8ff","#e7eeff","#2647d6","rgba(51,97,255,0.20)"],
+             dark:  ["#5b8cff","#9db8ff","#39c0ff","rgba(91,140,255,0.16)","#9db8ff","rgba(91,140,255,0.50)"] },
+  violet:  { light: ["#9333ea","#c084fc","#6d4aff","#f4e9ff","#7a26c9","rgba(147,51,234,0.20)"],
+             dark:  ["#b070ff","#d4adff","#8b6dff","rgba(176,112,255,0.16)","#d4adff","rgba(176,112,255,0.50)"] },
+  emerald: { light: ["#0f9d6b","#4fd6a0","#2f8fff","#e3fbf1","#0a7a52","rgba(15,157,107,0.20)"],
+             dark:  ["#2fd9a0","#7af0c6","#5b8cff","rgba(47,217,160,0.16)","#7af0c6","rgba(47,217,160,0.50)"] },
+};
+const ACCENT_COLORS = { iris:"#6d4aff", blue:"#3361ff", violet:"#9333ea", emerald:"#0f9d6b" };
+const ACCENT_NAMES  = { iris:"Iris", blue:"Blue", violet:"Violet", emerald:"Emerald" };
+
+function applyTheme() {
+  const mode = state.darkMode ? "dark" : "light";
+  const key  = state.accentKey || "iris";
+  const a = (ACCENT_PRESETS[key] || ACCENT_PRESETS.iris)[mode];
+  const r = document.documentElement;
+  r.style.setProperty("--accent",      a[0]);
+  r.style.setProperty("--accent-2",    a[1]);
+  r.style.setProperty("--accent-3",    a[2]);
+  r.style.setProperty("--accent-soft", a[3]);
+  r.style.setProperty("--accent-ink",  a[4]);
+  r.style.setProperty("--glow",        a[5]);
+  r.style.setProperty("--teal",        a[0]);
+  r.style.setProperty("--teal-soft",   a[3]);
+  r.style.setProperty("--teal-ink",    a[4]);
+  r.style.setProperty("--scan",        a[5].replace(/[\d.]+\)$/, "0.05)"));
+  document.body.classList.toggle("dark-mode", state.darkMode);
+}
+
 async function init() {
+  applyTheme();
   bindGlobalKeys();
   ["click", "keydown", "touchstart"].forEach(e =>
     document.addEventListener(e, onFirstAudioInteraction)
@@ -177,8 +210,8 @@ function applyAnalysisState() {
 function renderLoading() {
   app.innerHTML = `
     <main class="loading-screen">
-      <div class="loading-mark"></div>
-      <p>Preparing morning brief...</p>
+      ${buildHeraldOrb(false)}
+      <p style="margin-top:16px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">Preparing morning brief…</p>
     </main>
   `;
 }
@@ -233,18 +266,18 @@ function renderHeader(stats) {
   const provider = state.analysis.provider || "mock";
   const generated = state.analysis.generatedAt ? formatTime(state.analysis.generatedAt) : "now";
   const initials = (state.profile.name || "AP")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase() || "A";
+    .trim().split(/\s+/).filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "A";
+  const total = state.analysis.messages.length;
 
   return `
     <header class="topbar">
       <div class="brand-block">
-        <div class="brand-mark">AoS</div>
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+            <path d="M12 2l1.6 5.4L19 9l-5.4 1.6L12 16l-1.6-5.4L5 9l5.4-1.6L12 2z" fill="currentColor"/>
+            <path d="M19 14l.7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7L19 14z" fill="currentColor" opacity="0.6"/>
+          </svg>
+        </div>
         <div>
           <p class="eyebrow">${state.profile.company ? `${escapeHtml(state.profile.company)} · ` : ""}Chief of Staff</p>
           <h1>Morning Command Center</h1>
@@ -254,18 +287,29 @@ function renderHeader(stats) {
         ${tabButton("brief", "Brief", undefined, true)}
         ${tabButton("decisions", "Decisions", stats.decide)}
         ${tabButton("delegation", "Delegation", stats.delegate)}
-        ${tabButton("triage", "Triage", state.analysis.messages.length)}
+        ${tabButton("triage", "Triage", total)}
       </nav>
       <div class="top-actions">
-        <span class="provider-pill">${escapeHtml(provider)} · ${escapeHtml(generated)}</span>
-        <button class="button ghost" data-action="open-palette">Search</button>
-        <button class="button primary" data-action="refresh">Refresh</button>
+        <span class="provider-pill">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg>
+          <strong>${total}</strong> <span>new</span>
+        </span>
+        <button class="button ghost search-btn" data-action="open-palette">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+          Search
+          <span class="search-kbd">⌘K</span>
+        </button>
+        <button class="button primary icon-btn" data-action="refresh" aria-label="Refresh brief">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg>
+          Refresh
+        </button>
         <button class="ceo-profile-widget" data-action="open-profile" aria-label="Executive Profile">
           <div class="ceo-avatar-placeholder">${escapeHtml(initials)}</div>
           <div class="ceo-profile-info">
             <span class="ceo-name">${escapeHtml(state.profile.name)}</span>
-            <span class="ceo-company">${escapeHtml(state.profile.company)}</span>
+            <span class="ceo-company">${escapeHtml(provider)} · ${escapeHtml(generated)}</span>
           </div>
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/></svg>
         </button>
       </div>
     </header>
@@ -672,6 +716,26 @@ function buildAssistantChips() {
   return chips;
 }
 
+function buildHeraldOrb(speaking) {
+  const waveBars = Array.from({length: 14}, (_, i) => `<span></span>`).join("");
+  return `
+    <div class="herald-orb">
+      <div class="herald-halo"></div>
+      <div class="herald-ring-wrap herald-ring-0"><div class="herald-ring-face"></div></div>
+      <div class="herald-ring-wrap herald-ring-1"><div class="herald-ring-face"></div></div>
+      <div class="herald-ring-wrap herald-ring-2"><div class="herald-ring-face"></div></div>
+      <div class="herald-arc-1"></div>
+      <div class="herald-arc-2"></div>
+      <div class="herald-sphere${speaking ? " talking" : ""}">
+        <div class="herald-nebula"></div>
+        <div class="herald-highlight"></div>
+        <div class="herald-scan-ring"></div>
+      </div>
+      ${speaking ? `<div class="herald-pulse"></div><div class="herald-pulse"></div><div class="herald-pulse"></div>` : ""}
+    </div>
+  `;
+}
+
 function renderBrief() {
   const stats = liveStats();
   const pinned = pinnedFlags();
@@ -681,30 +745,47 @@ function renderBrief() {
   const intel = buildAssistantIntel(name, stats);
   const headline = state.analysis.briefing?.headline || "";
   const chips = buildAssistantChips();
+  const speaking = audio.playing;
+  const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const waveBars = Array.from({length: 14}, () => `<span></span>`).join("");
 
   return `
     <div class="command-hero">
-      <div class="command-hero-top">
-        <span class="command-status-dot"></span>
-        <span class="command-label">${escapeHtml(state.profile.assistantName)}</span>
-        <span class="command-ts">${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-      </div>
-      <h2 class="command-greeting">${escapeHtml(greeting)} <span>${escapeHtml(name)}!</span></h2>
-      ${headline ? `<p class="command-headline">${escapeHtml(headline)}</p>` : ""}
-      <p class="command-intel">${escapeHtml(intel)}</p>
-      ${chips.length ? `
-        <div class="command-chips">
-          ${chips.map(c => `<span class="command-chip ${c.tone}"><span class="command-chip-label">${escapeHtml(c.label)}</span><span class="command-chip-detail">${escapeHtml(c.detail)}</span></span>`).join("")}
+      <div class="command-hero-body">
+        <div class="herald-panel-left">
+          ${buildHeraldOrb(speaking)}
+          <div class="herald-speaking${speaking ? " active" : ""}">
+            <span class="herald-speaking-label">briefing you</span>
+            <div class="herald-wave${speaking && !audio.muted ? " active" : ""}">${waveBars}</div>
+          </div>
         </div>
-      ` : ""}
+        <div class="command-hero-text">
+          <div class="herald-status">
+            <span class="herald-badge">
+              <span class="herald-badge-dot"></span>
+              ${escapeHtml(state.profile.assistantName)}
+            </span>
+            <span class="herald-online">${speaking ? "" : "online"}</span>
+            <span class="herald-time">${ts}</span>
+          </div>
+          <h2 class="command-greeting">${escapeHtml(greeting)}, <span>${escapeHtml(name)}!</span></h2>
+          ${headline ? `<p class="command-headline">${escapeHtml(headline)}</p>` : ""}
+          <p class="command-intel">${escapeHtml(intel)}</p>
+          ${chips.length ? `
+            <div class="command-chips">
+              ${chips.map(c => `<span class="command-chip ${c.tone}"><span class="command-chip-label">${escapeHtml(c.label)}</span><span class="command-chip-detail">${escapeHtml(c.detail)}</span></span>`).join("")}
+            </div>
+          ` : ""}
+        </div>
+      </div>
       <div class="audio-controls">
-        <button class="audio-btn play-btn${audio.playing ? " playing" : audio.preparing ? " preparing" : ""}"
+        <button class="audio-btn play-btn${speaking ? " playing" : audio.preparing ? " preparing" : ""}"
                 data-action="play-briefing"
-                title="${audio.playing ? "Stop" : audio.preparing ? "Preparing audio" : audio.introUrl ? "Replay briefing" : "Play briefing"}">
-          ${audio.playing
+                title="${speaking ? "Stop" : audio.preparing ? "Preparing audio" : audio.introUrl ? "Replay briefing" : "Play briefing"}">
+          ${speaking
       ? `<svg viewBox="0 0 20 20" fill="currentColor"><rect x="4" y="3" width="4" height="14" rx="1"/><rect x="12" y="3" width="4" height="14" rx="1"/></svg><span>Stop</span>`
       : audio.preparing
-        ? `<svg viewBox="0 0 20 20" fill="currentColor" class="spin"><path d="M10 3a7 7 0 1 1-7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Preparing…</span>`
+        ? `<svg viewBox="0 0 20 20" fill="currentColor" style="animation:spin 1s linear infinite"><path d="M10 3a7 7 0 1 1-7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Preparing…</span>`
         : `<svg viewBox="0 0 20 20" fill="currentColor"><path d="M6 4a1 1 0 0 0-1 1v10a1 1 0 0 0 1.5.87l8-5a1 1 0 0 0 0-1.74l-8-5A1 1 0 0 0 6 4z"/></svg><span>${audio.introUrl ? "Replay" : "Play"}</span>`
     }
         </button>
@@ -749,6 +830,13 @@ function renderBrief() {
         </div>
       </section>
     ` : ""}
+
+    <footer class="brief-footer">
+      <span class="brief-footer-dot"></span>
+      Herald watched <strong>${state.analysis.messages.length}</strong> signals
+      · surfaced <strong>${stats.decide + stats.delegate}</strong>
+      · silenced <strong>${stats.ignore}</strong>
+    </footer>
   `;
 }
 
@@ -845,18 +933,40 @@ function metricCard(label, value, tone) {
   const subtext = metricSubtext(tone, liveStats());
   return `
     <article class="metric-card ${tone}">
-      <span>${escapeHtml(label)}</span>
+      <div class="metric-card-header">
+        <span class="metric-card-dot"></span>
+        <span class="metric-card-label">${escapeHtml(label)}</span>
+      </div>
       <strong>${value}</strong>
       <small>${escapeHtml(subtext)}</small>
     </article>
   `;
 }
 
+const CHANNEL_ICONS = {
+  slack:    `<svg viewBox="0 0 24 24" width="13" height="13" fill="white"><path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zm1.271 0a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zm0 1.271a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zm10.122 2.521a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zm-1.268 0a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zm-2.523 10.122a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zm0-1.268a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z"/></svg>`,
+  whatsapp: `<svg viewBox="0 0 24 24" width="13" height="13" fill="white"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>`,
+  email:    `<svg viewBox="0 0 24 24" width="13" height="13" fill="white"><path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.908 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg>`,
+  calendar: `<svg viewBox="0 0 24 24" width="13" height="13" fill="white"><path d="M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5C3.89 3 3.01 3.9 3.01 5L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z"/></svg>`,
+  phone:    `<svg viewBox="0 0 24 24" width="13" height="13" fill="white"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>`,
+  sms:      `<svg viewBox="0 0 24 24" width="13" height="13" fill="white"><path d="M20 2H4C2.9 2 2 2.9 2 4v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 11H7V9h2v2zm4 0h-2V9h2v2zm4 0h-2V9h2v2z"/></svg>`,
+};
+
+function briefChannelIcon(channel) {
+  const icon = CHANNEL_ICONS[channel];
+  if (icon) return `<span class="brief-ch-icon ${escapeHtml(channel)}">${icon}</span>`;
+  return `<span class="urgency-dot" style="margin-top:6px;width:8px;height:8px"></span>`;
+}
+
 function briefPanel(title, items, type) {
+  const panelTone = { decision: "decide", risk: "warning", delegation: "delegate", focus: "accent" }[type] || "";
   return `
     <article class="panel ${type}">
       <div class="panel-head">
-        <h3>${escapeHtml(title)}</h3>
+        <div class="panel-head-inner">
+          <span class="panel-dot"></span>
+          <h3>${escapeHtml(title)}</h3>
+        </div>
         <span>${items.length}</span>
       </div>
       <div class="panel-list">
@@ -869,9 +979,10 @@ function briefPanel(title, items, type) {
 function renderBriefRow(item) {
   const msgCount = (item.sourceMessageIds || [item.messageId]).filter(Boolean).length;
   const countHint = msgCount > 1 ? `<span class="brief-row-count">${msgCount} msgs</span>` : "";
+  const channel = item.channel || "";
   return `
     <button class="brief-row" data-open-message="${escapeHtml(item.messageId || item.sourceMessageIds?.[0] || "")}">
-      <span class="urgency-dot ${escapeHtml(item.urgency || "low")}"></span>
+      ${briefChannelIcon(channel)}
       <span>
         <strong>${escapeHtml(item.title)}</strong>
         <small>${escapeHtml(item.summary || item.action || "")}</small>
@@ -1484,6 +1595,23 @@ function renderProfileModal() {
               <option value="diplomatic" ${state.profile.responseTone === "diplomatic" ? "selected" : ""}>Diplomatic & Softened</option>
             </select>
           </div>
+          <div class="form-group appearance-section">
+            <p class="appearance-label">Appearance</p>
+            <div class="appearance-row">
+              <div class="accent-swatches">
+                ${["iris","blue","violet","emerald"].map(k => `
+                  <button type="button" class="accent-swatch ${state.accentKey === k ? "active" : ""}"
+                    data-accent="${k}" title="${ACCENT_NAMES[k]}" aria-label="${ACCENT_NAMES[k]}"
+                    style="background: ${ACCENT_COLORS[k]}"></button>
+                `).join("")}
+              </div>
+              <button type="button" class="button ghost mode-toggle-btn" data-action="toggle-dark-mode">
+                ${state.darkMode
+                  ? `<svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg> Dark Mode`
+                  : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg> Light Mode`}
+              </button>
+            </div>
+          </div>
           <div class="form-actions">
             <button type="button" class="button ghost" data-action="close-profile">Cancel</button>
             <button type="submit" class="button primary">Save Profile</button>
@@ -1623,6 +1751,29 @@ function bindEvents() {
   app.querySelectorAll("[data-action='close-drawer']").forEach((button) => button.addEventListener("click", closeDrawer));
   app.querySelectorAll("[data-action='open-profile']").forEach((button) => button.addEventListener("click", openProfile));
   app.querySelectorAll("[data-action='close-profile']").forEach((button) => button.addEventListener("click", closeProfile));
+
+  // Accent picker swatches (live preview — no save needed, applied immediately)
+  app.querySelectorAll(".accent-swatch").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.accent;
+      if (!key) return;
+      state.accentKey = key;
+      localStorage.setItem("ceo_accent", key);
+      applyTheme();
+      // Update active state on swatches
+      app.querySelectorAll(".accent-swatch").forEach(b => b.classList.toggle("active", b.dataset.accent === key));
+    });
+  });
+
+  // Dark mode toggle
+  app.querySelectorAll("[data-action='toggle-dark-mode']").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.darkMode = !state.darkMode;
+      localStorage.setItem("ceo_dark", state.darkMode);
+      applyTheme();
+      render();
+    });
+  });
 
   // Audio control buttons
   app.querySelectorAll("[data-action='play-briefing']").forEach(btn =>

@@ -4,9 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AI Chief of Staff</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <div class="mesh-bg" aria-hidden="true">
+      <div class="mesh-orb mesh-orb-1"></div>
+      <div class="mesh-orb mesh-orb-2"></div>
+      <div class="mesh-orb mesh-orb-3"></div>
+    </div>
+    <div id="boot" aria-hidden="true">
+      <div class="boot-ring"></div>
+    </div>
     <div id="app">
       <main class="loading-screen">
         <div class="loading-mark"></div>
@@ -18,5 +29,19 @@
     <script src="/js/state.js"></script>
     <script src="/js/selectors.js"></script>
     <script src="/app.js"></script>
+    <script>
+      (function() {
+        var tries = 0;
+        var iv = setInterval(function() {
+          tries++;
+          var b = document.getElementById("boot");
+          if (document.querySelector("#app header") || tries > 60) {
+            if (b) b.classList.add("gone");
+            clearInterval(iv);
+            setTimeout(function() { if (b) b.remove(); }, 600);
+          }
+        }, 80);
+      })();
+    </script>
   </body>
 </html>
