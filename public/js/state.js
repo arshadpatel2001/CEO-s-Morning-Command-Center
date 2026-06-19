@@ -19,6 +19,8 @@ const state = {
     voiceSpeed: parseFloat(localStorage.getItem("ceo_voice_speed") || "1")
   },
   profileOpen: false,
+  accentKey: localStorage.getItem("ceo_accent") || "iris",
+  darkMode: localStorage.getItem("ceo_dark") === "true",
   owners: JSON.parse(localStorage.getItem("ceo_owners_v2")) || DEFAULT_OWNERS,
   manageLanesOpen: false,
   tempOwners: null,

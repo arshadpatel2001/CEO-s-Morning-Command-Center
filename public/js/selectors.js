@@ -79,6 +79,7 @@ function briefItemFromMessage(message) {
     title: message.summary,
     summary: message.reason,
     urgency: message.urgency,
+    channel: message.channel || "",
     sourceMessageIds: [message.id, ...message.relatedMessageIds]
   };
 }
